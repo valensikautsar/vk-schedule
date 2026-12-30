@@ -193,6 +193,23 @@ export function monthLanes(events,dates){
 }
 
 
+// v1.4.4a: week-spanning events need common lanes; ordinary events do not.
+// Reserve a span lane only for a date actually crossed by a displayed span.
+// Ordinary events are a chronological, independently sized stack in that date.
+export function monthWeekLayout(events,dates,cap=Infinity){
+ const {pool}=monthLanes(events,dates);
+ const spans=pool.filter(x=>x.cols.length>1&&x.lane<cap);
+ const days=dates.map((date,j)=>{
+  const occupied=spans.filter(x=>x.cols.includes(j));
+  const spanRows=occupied.reduce((n,x)=>Math.max(n,x.lane+1),0);
+  const local=pool.filter(x=>x.cols.length===1&&x.cols[0]===j).map(x=>x.e);
+  const singles=local.slice(0,Math.max(0,cap-spanRows));
+  const hidden=pool.filter(x=>x.cols.includes(j)).length-occupied.length-singles.length;
+  return {date,spanRows,singles,hidden};
+ });
+ return {spans,days};
+}
+
 // VK Schedule v1.4.1: stable chronological order including duration ties.
 export function compareEvents(a,b){
  return a.startDate.localeCompare(b.startDate)||Number(b.allDay)-Number(a.allDay)||eventStartKey(a)-eventStartKey(b)||eventEndKey(a)-eventEndKey(b)||String(a.title||'').localeCompare(String(b.title||''))||String(a.key||a.id||'').localeCompare(String(b.key||b.id||''));
