@@ -29,7 +29,7 @@ export const eventEndKey=(e)=>e.allDay?minuteKey(addDays(e.endDate,1),'00:00'):m
 export const eventStartKey=(e)=>minuteKey(e.startDate,e.allDay?'00:00':e.startTime);
 export const duration=e=>eventEndKey(e)-eventStartKey(e);
 export const repeatLabel=r=>!r||r.freq==='never'?'Never':r.freq==='weekday'?'Every weekday':r.freq==='weekly'&&r.interval===2?'Every 2 weeks':r.freq==='custom'?('Every '+(r.interval||1)+' '+(r.unit||'week')+((r.interval||1)>1?'s':'')+(r.unit==='week'&&r.days?.length?' on '+r.days.map(i=>DAYS[i]).join(', '):'')):({daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'}[r.freq]||'Custom');
-export function defaultCalendars(){return ['valensi','kuni'].flatMap(owner=>GROUPS.map((name,i)=>({id:owner+'-'+i,owner,name,color:COLORS[i],kind:'personal'}))).concat([{id:'holidays',owner:'shared',name:'Holidays',color:'#059669',kind:'holiday'},{id:'birthdays',owner:'shared',name:'Birthdays',color:'#db2777',kind:'birthday'}])}
+export function defaultCalendars(){return ['valensi','kuni'].flatMap(owner=>GROUPS.map((name,i)=>({id:owner+'-'+i,owner,name,color:COLORS[i],kind:'personal'}))).concat(['valensi','kuni'].map(owner=>({id:owner+'-students',owner,name:'Mahasiswa',color:'#0C8397',kind:'personal'})),[{id:'holidays',owner:'shared',name:'Holidays',color:'#059669',kind:'holiday'},{id:'birthdays',owner:'shared',name:'Birthdays',color:'#db2777',kind:'birthday'}])}
 export function makeEvent(date,cal='valensi-2',extra={}){return {id:uid(),calendarId:cal,title:'',startDate:date,endDate:date,startTime:'07:00',endTime:'08:00',allDay:false,repeat:{freq:'never',interval:1,end:'never'},excluded:[],location:'',description:'',reminder:10,deletedAt:null, ...extra}}
 export function occursOn(e,d){
  const r=e.repeat||{freq:'never'},diff=dayDiff(e.startDate,d);if(diff<0)return false;
@@ -64,7 +64,7 @@ export function occurrences(e,from,to,includeExcluded=false){
 }
 export function expand(events,from,to){return events.flatMap(e=>occurrences(e,from,to)).sort((a,b)=>a.startDate.localeCompare(b.startDate)||Number(b.allDay)-Number(a.allDay)||a.startTime.localeCompare(b.startTime)||a.title.localeCompare(b.title))}
 export function busyOnly(events,calendars,owner,from,to){
- const ids=new Set(calendars.filter(c=>c.owner===owner&&c.kind==='personal').map(c=>c.id));const hids=new Set(calendars.filter(c=>c.kind==='holiday'&&c.id!=='collective-leave').map(c=>c.id));
+ const ids=new Set(calendars.filter(c=>c.owner===owner&&c.kind==='personal').map(c=>c.id));const hids=new Set(calendars.filter(c=>c.id==='holidays'&&c.owner==='shared').map(c=>c.id));
  const rangeStart=minuteKey(from,'00:00'),rangeEnd=minuteKey(addDays(to,1),'00:00');
  const busy=expand(events.filter(e=>ids.has(e.calendarId)),from,to).map(e=>[Math.max(rangeStart,eventStartKey(e)),Math.min(rangeEnd,eventEndKey(e))]).sort((a,b)=>a[0]-b[0]);
  const merged=[];for(const [a,b] of busy){if(b<=a)continue;if(merged.length&&a<=merged.at(-1)[1])merged.at(-1)[1]=Math.max(merged.at(-1)[1],b);else merged.push([a,b])}
@@ -177,3 +177,17 @@ export const HOLIDAYS_2027=[
  ['2027-01-01','Tahun Baru Masehi'],['2027-01-05','Isra Mikraj'],['2027-02-06','Tahun Baru Imlek'],['2027-03-08','Nyepi'],['2027-03-10','Idulfitri'],['2027-03-11','Idulfitri'],['2027-03-26','Wafat Yesus Kristus'],['2027-03-28','Paskah'],['2027-05-01','Hari Buruh'],['2027-05-06','Kenaikan Yesus Kristus'],['2027-05-17','Iduladha'],['2027-05-20','Waisak'],['2027-06-01','Hari Lahir Pancasila'],['2027-06-06','Tahun Baru Islam'],['2027-08-15','Maulid Nabi'],['2027-08-17','Hari Kemerdekaan'],['2027-12-25','Natal'],['2027-12-26','Isra Mikraj']
 ];
 export function officialHolidayEvents(){return HOLIDAYS_2027.map(([date,title],i)=>makeEvent(date,'holidays',{id:'d0262027-0000-4000-8000-'+String(i+1).padStart(12,'0'),title,allDay:true,reminder:0,officialSource:HOLIDAY_SOURCE,description:'SKB 3 Menteri Indonesia 2027'}))}
+
+// Pure booking preview rules; production repeats these checks in PostgreSQL.
+export const BOOK_TYPES=[['Bimbingan Skripsi',30],['Konsultasi Akademik',30],['Seminar',60],['Ujian',120]];
+export function bookingSlots(day,purpose,now,intervals=[],holiday=false){
+ const dur=BOOK_TYPES.find(([p])=>p===purpose)?.[1];if(!dur||!validDate(day))return [];
+ const start=420,end=dur===30?1020:1260,k=minuteKey(now.date,now.time),allowedDay=day>=now.date&&day<=addDays(now.date,30)&&(dur!==30||weekday(day)>0&&weekday(day)<6&&!holiday);
+ return Array.from({length:(end-start-dur)/30+1},(_,i)=>{const m=start+i*30,a=minuteKey(day,time(m)),b=a+dur;return {time:time(m),available:allowedDay&&a>=k+60&&!intervals.some(([x,y])=>x<b&&y>a)}});
+}
+
+export function monthLanes(events,dates){
+ const pool=events.map(e=>({e,cols:dates.map((d,j)=>visibleOn(e,d)?j:-1).filter(j=>j>=0)})).filter(x=>x.cols.length).sort((a,b)=>Number(b.cols.length>1)-Number(a.cols.length>1)||a.cols[0]-b.cols[0]||a.e.startTime.localeCompare(b.e.startTime)),lanes=[];
+ for(const x of pool){let n=lanes.findIndex(mask=>x.cols.every(j=>!mask[j]));if(n<0){n=lanes.length;lanes.push(Array(dates.length).fill(false))}x.lane=n;x.cols.forEach(j=>lanes[n][j]=true)}
+ return {pool,lanes};
+}
