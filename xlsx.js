@@ -1,4 +1,4 @@
-import {DAYS,addDays,weekStart,monthStart,monthEnd,monthLabel,visibleOn,fmtDate,eventSummary} from './core.js';
+import {DAYS,addDays,weekStart,monthStart,monthEnd,monthLabel,visibleOn,fmtDate,eventSummary,exportPeriod,exportMonths,compareEvents,compareAgendaEvents,calendarColor,repeatLabel,textColor} from './core.js';
 const xml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
 const header='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const enc=new TextEncoder();
@@ -12,24 +12,57 @@ const charWidth=c=>/[MW@#%&]/.test(c)?1.25:/[ilI.,:; !'|]/.test(c)?.48:1;
 function lines(s,w){let total=0;for(const para of String(s??'').split('\n')){let width=0,count=1;for(const word of para.split(/(\s+)/)){const n=Array.from(word).reduce((v,c)=>v+charWidth(c),0);if(width>0&&width+n>w){count++;width=0}if(n>w){count+=Math.floor(n/w);width=n%w}else width+=n;}total+=count}return total}
 function row(r,values,styles,widths,forcedHeight){const max=Math.max(1,...values.map((s,i)=>lines(s,Math.max(5,widths[i]-3))));const ht=forcedHeight??Math.min(409,16+(max-1)*14.5);return '<row r="'+r+'" ht="'+ht+'" customHeight="1">'+values.map((s,i)=>cell(i,r,s,styles[i]||0)).join('')+'</row>'}
 const sheet=(rows,widths,merge='')=>header+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows.join('')+'</sheetData>'+merge+'<pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1"/></worksheet>';
-export function makeWorkbook(events,calendars,month){
- const colors=[...new Set(calendars.map(c=>c.color).filter(c=>/^#[a-f0-9]{6}$/i.test(c)))],styleBy=c=>Math.max(0,colors.indexOf(c))+3;
- const cal=e=>calendars.find(c=>c.id===e.calendarId)||{name:'Calendar',color:'#64748b'};
- const widths=Array(7).fill(28);let r=1;const rows=[row(r++,[monthLabel(month),'','','','','',''],Array(7).fill(1),widths,30),row(r++,DAYS,Array(7).fill(2),widths)];let s=weekStart(monthStart(month));
- while(s<=monthEnd(month)){const dates=Array.from({length:7},(_,i)=>addDays(s,i));rows.push(row(r++,dates.map(d=>d.slice(5).replace('-','/')),Array(7).fill(2),widths));const per=dates.map(d=>events.filter(e=>visibleOn(e,d)));const max=Math.max(1,...per.map(a=>a.length));for(let j=0;j<max;j++){const these=per.map(a=>a[j]);rows.push(row(r++,these.map(e=>e?(e.allDay?'All day':e.startTime+'–'+e.endTime)+'  '+e.title+(e.location?'\n'+e.location:''):''),these.map(e=>e?styleBy(cal(e).color):0),widths))}s=addDays(s,7)}
- const listW=[13,10,10,41,24,30,13];let lr=1;const list=[row(lr++,['Date','Start','End','Title','Calendar','Location','End date'],Array(7).fill(2),listW)];
- for(const e of events)list.push(row(lr++,[e.startDate,e.allDay?'All day':e.startTime,e.allDay?'':e.endTime,e.title,cal(e).name,e.location||'',e.endDate],[0,0,0,styleBy(cal(e).color),0,0,0],listW));
+export function makeWorkbook(events,calendars,period){
+ // Backward-compatible single-month calls from v1.x.
+ if(typeof period==='string')period=exportPeriod('month',{year:period.slice(0,4),month:period.slice(5,7)});
+ const all=!period.from,cs=calendars.map(c=>({...c,color:calendarColor(c)}));
+ const colors=[...new Set([...cs.map(c=>c.color),'#64748b'])],styleBy=c=>Math.max(0,colors.indexOf(c))+3;
+ const cal=e=>cs.find(c=>c.id===e.calendarId)||{name:'Calendar',color:'#64748b'};
+ const sheets=[],widths=Array(7).fill(28),placements={count:0},months=exportMonths(period);
+ for(const month of months){
+   let r=1;const rows=[row(r++,[monthLabel(month),'','','','','',''],Array(7).fill(1),widths,30),row(r++,DAYS,Array(7).fill(2),widths)];
+   const first=month<period.from?period.from:month,last=monthEnd(month)>period.to?period.to:monthEnd(month);
+   const byDay=new Map();
+   for(const e of events.filter(e=>e.startDate<=last&&e.endDate>=first)){
+     let d=e.startDate>first?e.startDate:first,stop=e.endDate<last?e.endDate:last;
+     for(;d<=stop;d=addDays(d,1)){if(!visibleOn(e,d))continue;
+       if(++placements.count>300000)throw Error('Calendar too large. Export a shorter range or All events.');
+       if(!byDay.has(d))byDay.set(d,[]);byDay.get(d).push(e);
+     }
+   }
+   for(let d=weekStart(month);d<=monthEnd(month);d=addDays(d,7)){
+     const dates=Array.from({length:7},(_,i)=>addDays(d,i));
+     rows.push(row(r++,dates.map(d=>d>=first&&d<=last?d.slice(5).replace('-','/'):''),Array(7).fill(2),widths));
+     const per=dates.map(d=>(byDay.get(d)||[]).sort((a,b)=>compareAgendaEvents(a,b,d))),max=Math.max(1,...per.map(a=>a.length));
+     for(let j=0;j<max;j++){
+       const these=per.map(a=>a[j]);
+       rows.push(row(r++,these.map((e,i)=>e?(e.allDay?'All day':(e.startDate<dates[i]?'00:00':e.startTime)+'–'+(e.endDate>dates[i]?'24:00':e.endTime))+'  '+e.title+(e.location?'\n'+e.location:''):''),these.map(e=>e?styleBy(cal(e).color):0),widths));
+     }
+   }
+   sheets.push({name:months.length===1?'Monthly Calendar':monthLabel(month),xml:sheet(rows,widths,'<mergeCells count="1"><mergeCell ref="A1:G1"/></mergeCells>')});
+ }
+ const listW=[13,10,10,41,24,30,13,42,...(all?[23,24,32,32]:[])];let lr=1;
+ const headings=['Date','Start','End','Title','Calendar','Location','End date','Description',...(all?['Repeat','Repeat ends','Excluded dates','Recurrence rule']:[])];
+ const list=[row(lr++,headings,headings.map(()=>2),listW)];
+ for(const e of events.slice().sort(compareEvents)){
+   const rep=e.repeat||{freq:'never'},ending=rep.freq==='never'?'':rep.end==='count'?String(rep.count)+' occurrences':rep.end==='date'?'Until '+rep.until:'No end date';
+   const values=[e.startDate,e.allDay?'All day':e.startTime,e.allDay?'':e.endTime,e.title,cal(e).name,e.location||'',e.endDate,e.description||'',...(all?[repeatLabel(rep),ending,(e.excluded||[]).join(', '),JSON.stringify(rep)]:[])];
+   list.push(row(lr++,values,values.map((_,i)=>i===3?styleBy(cal(e).color):0),listW));
+ }
+ sheets.push({name:all?'All Events':'Event List',xml:sheet(list,listW)});
  const fills='<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF24549C"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF1FC"/><bgColor indexed="64"/></patternFill></fill>'+colors.map(c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c.slice(1).toUpperCase()+'"/><bgColor indexed="64"/></patternFill></fill>').join('');
  const xf=(font,fill)=>'<xf numFmtId="0" fontId="'+font+'" fillId="'+fill+'" borderId="1" xfId="0" applyAlignment="1" applyFill="1"><alignment vertical="top" wrapText="1"/></xf>';
- const dark=c=>{const a=c.slice(1).match(/../g).map(x=>parseInt(x,16));return .299*a[0]+.587*a[1]+.114*a[2]>160?0:1};
+ const dark=c=>textColor(c)==='#ffffff'?1:0;
  const styles=header+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="21"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="'+(4+colors.length)+'">'+fills+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9E2EE"/></left><right style="thin"><color rgb="FFD9E2EE"/></right><top style="thin"><color rgb="FFD9E2EE"/></top><bottom style="thin"><color rgb="FFD9E2EE"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+(3+colors.length)+'">'+xf(0,0)+xf(3,2)+xf(2,3)+colors.map((c,i)=>xf(dark(c),i+4)).join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
- return zip({
- '[Content_Types].xml':header+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ const files={
+ '[Content_Types].xml':header+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>',
  '_rels/.rels':header+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
- 'xl/workbook.xml':header+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Monthly Calendar" sheetId="1" r:id="rId1"/><sheet name="Event List" sheetId="2" r:id="rId2"/></sheets></workbook>',
- 'xl/_rels/workbook.xml.rels':header+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
- 'xl/styles.xml':styles,'xl/worksheets/sheet1.xml':sheet(rows,widths,'<mergeCells count="1"><mergeCell ref="A1:G1"/></mergeCells>'),'xl/worksheets/sheet2.xml':sheet(list,listW)
- });
+ 'xl/workbook.xml':header+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((x,i)=>'<sheet name="'+xml(x.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':header+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+ 'xl/styles.xml':styles
+ };
+ sheets.forEach((x,i)=>files['xl/worksheets/sheet'+(i+1)+'.xml']=x.xml);
+ return zip(files);
 }
 
 // Build an account-specific workbook entirely in the browser. Defined name references
