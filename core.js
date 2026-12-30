@@ -2,7 +2,7 @@ export const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 export const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 export const COLORS=['#dc2626','#ea580c','#2563eb','#64748b','#9333ea','#0891b2','#65a30d'];
 export const GROUPS=['Rapat','Kampus','Kuliah','Bimbingan','Seminar - Ujian','Lain','Personal'];
-export const PALETTES=[['Prestige Blue','#24549c','#163969'],['Royal Blue','#1746c7','#14274e'],['Obsidian Indigo','#4338ca','#1e1b4b'],['Crimson Red','#c62828','#551e28'],['Burnt Orange','#d45508','#632c16'],['Emerald Green','#087f5b','#123b32'],['Aurum Gold','#eab308','#4a3c11'],['Royal Purple','#7e22ce','#392052'],['Atlas Teal','#007c83','#143b40'],['Midnight Black','#171717','#161616'],['Graphite Gray','#52525b','#29292e'],['Burgundy','#881337','#421426'],['Fuchsia Noir','#be185d','#591e3e']];
+export const PALETTES=[['Prestige Blue','#24549c','#163969'],['Royal Blue','#1746c7','#14274e'],['Obsidian Indigo','#4338ca','#1e1b4b'],['Crimson Red','#c62828','#551e28'],['Burnt Orange','#d45508','#632c16'],['Emerald Green','#087f5b','#123b32'],['Aurum Gold','#eab308','#4a3c11'],['Royal Purple','#7e22ce','#392052'],['Atlas Teal','#007c83','#143b40'],['Midnight Black','#171717','#161616'],['Graphite Gray','#52525b','#29292e'],['Burgundy','#881337','#421426'],['Fuchsia Noir','#be185d','#591e3e'],['Alabaster White','#334155','#faf9f6']];
 export const uid=()=>crypto.randomUUID();
 export const dateFrom=s=>new Date(s+'T12:00:00Z');
 export const iso=d=>d.toISOString().slice(0,10);
@@ -203,12 +203,12 @@ export function compareAgendaEvents(a,b,day){
 }
 // Start at 07:00, retain every existing off-grid time without rounding.
 export function quarterHourChoices(value='07:00'){
- const values=Array.from({length:96},(_,i)=>time((420+i*15)%1440));
+ const values=Array.from({length:96},(_,i)=>time(i*15));
  if(/^([01]\d|2[0-3]):[0-5]\d$/.test(value)&&!values.includes(value))values.push(value);
- return values.sort((a,b)=>(mins(a)+1020)%1440-(mins(b)+1020)%1440);
+ return values.sort((a,b)=>mins(a)-mins(b));
 }
 export function densityScale(density){
- return ({Dense:.65,Compact:.8,Comfortable:1,Expanded:1.25})[density]||.65;
+ return ({Dense:.48,Compact:.65,Comfortable:.8,Expanded:1})[density]||.48;
 }
 export function menuPlacement(x,y,w,h,vw,vh,margin=6){
  const left=Math.max(margin,Math.min(vw-w-margin,x+w+margin<=vw?x+margin:x-w-margin));
@@ -219,7 +219,7 @@ export function studentPathToken(path=''){
  const part=String(path||'').split('/').filter(Boolean).at(-1)||'';
  if(/^(kautsar|kuni)-[A-Z0-9]{4}$/.test(part))return part;
  const m=part.match(/^(kautsar|kuni)([a-z0-9]{2})$/i);
- return m?(m[1].toLowerCase()==='kautsar'?'Kautsar':'Kuni')+m[2].toUpperCase():undefined;
+ return m?(m[1].toLowerCase()==='kautsar'?'Kautsar':'Kuni')+m[2].toUpperCase():((/^\/[A-Za-z0-9][A-Za-z0-9-]{2,38}[A-Za-z0-9]\/?$/.test(path)&&!['vk-schedule','index','404','schedule','app','login','signin','signout','settings','admin','api','assets','robots','manifest','about','calendar','access','health','favicon','core','config','session','style','import','xlsx','student-kautsar','student-kuni','cname'].includes(part.toLowerCase()))?part:undefined);
 }
 
 // Export periods are inclusive local calendar dates; All events keeps master records.
@@ -265,4 +265,20 @@ export function exportICS(events,period,zone='Asia/Jakarta'){
  if(!period.from)return toICS(events);
  // Calendar ranges select occurrences by the display timezone, but ICS stores original WIB instants.
  return toICS(exportOccurrences(events,period,zone).map(e=>{const original=storedEvent(e);return {...original,id:original.key||original.id+'@'+original.startDate,icsUid:'',repeat:{freq:'never'},excluded:[]}}));
+}
+
+export const REMINDER_VALUES=[0,5,10,15,20,30,45,60,120,1440,2880,10080];
+export const purposeLabel=v=>({'Bimbingan Skripsi':'Bimbingan','Konsultasi Akademik':'Konsultasi'})[v]||v;
+export function calendarVisibility(c){return c?.student_visibility||(c?.owner==='shared'?(c.id==='holidays'?'public':'private'):'busy')}
+export function calendarDuration(c){return Math.max(10,Math.min(180,Number(c?.default_duration)||60))}
+export function calendarReminder(c){return c?.default_reminder==null?10:Number(c.default_reminder)}
+export function visibleCalendarDefs(calendars,owner){return calendars.filter(c=>c.owner==='shared'&&calendarVisibility(c)==='public'||c.owner===owner&&['category','full'].includes(calendarVisibility(c))).map(c=>({id:c.id==='holidays'?'holidays':'visible-'+c.id,name:c.name,color:calendarColor(c),owner:'shared'}))}
+export function studentProjection(events,calendars,owner,from,to){
+ const cs=calendars.filter(c=>c.owner===owner&&calendarVisibility(c)==='busy');
+ const busy=busyOnly(events,cs,owner,from,to);
+ const defs=visibleCalendarDefs(calendars,owner);
+ const detail=expand(events.filter(e=>defs.some(c=>c.id===(e.calendarId==='holidays'?'holidays':'visible-'+e.calendarId))),from,to).map((e,i)=>{
+ const c=calendars.find(c=>c.id===e.calendarId),mode=calendarVisibility(c),full=['full','public'].includes(mode);
+ return {id:'visible-'+i,key:'visible-'+i,calendarId:c.id==='holidays'?'holidays':'visible-'+c.id,title:mode==='category'?c.name:e.title,startDate:e.startDate,endDate:e.endDate,startTime:e.startTime,endTime:e.endTime,allDay:e.allDay,location:full?e.location:'',description:full?e.description:'',readonly:true};
+ });return [...busy,...detail].sort(compareEvents)
 }
