@@ -29,7 +29,7 @@ export const eventEndKey=(e)=>e.allDay?minuteKey(addDays(e.endDate,1),'00:00'):m
 export const eventStartKey=(e)=>minuteKey(e.startDate,e.allDay?'00:00':e.startTime);
 export const duration=e=>eventEndKey(e)-eventStartKey(e);
 export const repeatLabel=r=>!r||r.freq==='never'?'Never':r.freq==='weekday'?'Every weekday':r.freq==='weekly'&&r.interval===2?'Every 2 weeks':r.freq==='custom'?('Every '+(r.interval||1)+' '+(r.unit||'week')+((r.interval||1)>1?'s':'')+(r.unit==='week'&&r.days?.length?' on '+r.days.map(i=>DAYS[i]).join(', '):'')):({daily:'Daily',weekly:'Weekly',monthly:'Monthly',yearly:'Yearly'}[r.freq]||'Custom');
-export function defaultCalendars(){return ['valensi','kuni'].flatMap(owner=>GROUPS.map((name,i)=>({id:owner+'-'+i,owner,name,color:COLORS[i],kind:'personal'}))).concat(['valensi','kuni'].map(owner=>({id:owner+'-students',owner,name:'Mahasiswa',color:'#0C8397',kind:'personal'})),[{id:'holidays',owner:'shared',name:'Holidays',color:'#087F5B',kind:'holiday'},{id:'birthdays',owner:'shared',name:'Birthdays',color:'#db2777',kind:'birthday'}])}
+export function defaultCalendars(){return ['valensi','kuni'].flatMap(owner=>GROUPS.map((name,i)=>({id:owner+'-'+i,owner,name,color:COLORS[i],kind:'personal'}))).concat([{id:'holidays',owner:'shared',name:'Holidays',color:'#087F5B',kind:'holiday'},{id:'birthdays',owner:'shared',name:'Birthdays',color:'#db2777',kind:'birthday'}])}
 export function makeEvent(date,cal='valensi-2',extra={}){return {id:uid(),calendarId:cal,title:'',startDate:date,endDate:date,startTime:'07:00',endTime:'08:00',allDay:false,repeat:{freq:'never',interval:1,end:'never'},excluded:[],location:'',description:'',reminder:10,deletedAt:null, ...extra}}
 export function occursOn(e,d){
  const r=e.repeat||{freq:'never'},diff=dayDiff(e.startDate,d);if(diff<0)return false;
@@ -182,7 +182,7 @@ export function officialHolidayEvents(){return HOLIDAYS_2027.map(([date,title],i
 export const BOOK_TYPES=[['Bimbingan Skripsi',30],['Konsultasi Akademik',30],['Seminar',60],['Ujian',120]];
 export function bookingSlots(day,purpose,now,intervals=[],holiday=false){
  const dur=BOOK_TYPES.find(([p])=>p===purpose)?.[1];if(!dur||!validDate(day))return [];
- const start=420,end=dur===30?1020:1260,k=minuteKey(now.date,now.time),allowedDay=day>=now.date&&day<=addDays(now.date,30)&&(dur!==30||weekday(day)>0&&weekday(day)<6&&!holiday);
+ const start=420,end=dur===30?960:1260,k=minuteKey(now.date,now.time),allowedDay=day>=now.date&&day<=addDays(now.date,30)&&(dur!==30||weekday(day)>0&&weekday(day)<6&&!holiday);
  return Array.from({length:(end-start-dur)/30+1},(_,i)=>{const m=start+i*30,a=minuteKey(day,time(m)),b=a+dur;return {time:time(m),available:allowedDay&&a>=k+60&&!intervals.some(([x,y])=>x<b&&y>a)}});
 }
 
@@ -273,12 +273,28 @@ export function calendarVisibility(c){return c?.student_visibility||(c?.owner===
 export function calendarDuration(c){return Math.max(10,Math.min(180,Number(c?.default_duration)||60))}
 export function calendarReminder(c){return c?.default_reminder==null?10:Number(c.default_reminder)}
 export function visibleCalendarDefs(calendars,owner){return calendars.filter(c=>c.owner==='shared'&&calendarVisibility(c)==='public'||c.owner===owner&&['category','full'].includes(calendarVisibility(c))).map(c=>({id:c.id==='holidays'?'holidays':'visible-'+c.id,name:c.name,color:calendarColor(c),owner:'shared'}))}
-export function studentProjection(events,calendars,owner,from,to){
+export function studentProjection(events,calendars,owner,from,to,requests=[],showNames=true){
  const cs=calendars.filter(c=>c.owner===owner&&calendarVisibility(c)==='busy');
  const busy=busyOnly(events,cs,owner,from,to);
  const defs=visibleCalendarDefs(calendars,owner);
- const detail=expand(events.filter(e=>defs.some(c=>c.id===(e.calendarId==='holidays'?'holidays':'visible-'+e.calendarId))),from,to).map((e,i)=>{
- const c=calendars.find(c=>c.id===e.calendarId),mode=calendarVisibility(c),full=['full','public'].includes(mode);
- return {id:'visible-'+i,key:'visible-'+i,calendarId:c.id==='holidays'?'holidays':'visible-'+c.id,title:mode==='category'?c.name:e.title,startDate:e.startDate,endDate:e.endDate,startTime:e.startTime,endTime:e.endTime,allDay:e.allDay,location:full?e.location:'',description:full?e.description:'',readonly:true};
+ const approved=new Map(requests.filter(r=>r.status==='approved').map(r=>[r.event_id,r]));
+ const detail=expand(events.filter(e=>defs.some(c=>c.id===(e.calendarId==='holidays'?'holidays':'visible-'+e.calendarId))&&(!approved.has(e.id)||approved.get(e.id).owner===owner&&calendars.find(c=>c.id===e.calendarId)?.owner===owner)),from,to).map((e,i)=>{
+ const c=calendars.find(c=>c.id===e.calendarId),mode=calendarVisibility(c),r=approved.get(e.seriesId||e.id)||approved.get(e.id),full=['full','public'].includes(mode)&&!r;
+ return {id:'visible-'+i,key:'visible-'+i,calendarId:c.id==='holidays'?'holidays':'visible-'+c.id,title:mode==='category'?c.name:r?purposeLabel(r.purpose)+(showNames?' — '+r.student_name:''):e.title,startDate:e.startDate,endDate:e.endDate,startTime:e.startTime,endTime:e.endTime,allDay:e.allDay,location:full?e.location:'',description:full?e.description:'',readonly:true};
  });return [...busy,...detail].sort(compareEvents)
+}
+
+// v1.4.4: a separate scale per device class and stable ordering of visible calendar IDs.
+export const INTERFACE_SCALES=[80,85,90,95,100,105,110,125];
+export function interfaceScale(value,mobile=false){const n=Number(value);return (INTERFACE_SCALES.includes(n)?n:(mobile?100:90))/100}
+export function orderedStudentCalendars(defs,order=[]){
+ const unique=[...new Map(defs.filter(c=>c.id!=='booking-approved'&&c.id!=='booking-pending').map(c=>[c.id,c])).values()];
+ const ranks=new Map(order.map((id,i)=>[id,i]));
+ return unique.sort((a,b)=>(ranks.get(a.id)??999999)-(ranks.get(b.id)??999999));
+}
+export function approvalDestination(calendars,owner,purpose,prefs={}){
+ const guidance=BOOK_TYPES.find(([p])=>p===purpose)?.[1]===30;
+ const field=guidance?'approval_guidance':'approval_exam',cs=calendars.filter(c=>c.owner===owner&&c.kind==='personal'&&c.id!==owner+'-students');
+ if(Object.hasOwn(prefs,field))return cs.find(c=>c.id===prefs[field])||null;
+ return cs.find(c=>guidance?c.name.trim().toLowerCase()==='bimbingan':c.name.trim().toLowerCase().replace(/[\s–—-]+/g,'')==='seminarujian')||null;
 }
