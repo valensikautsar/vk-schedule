@@ -315,3 +315,34 @@ export function approvalDestination(calendars,owner,purpose,prefs={}){
  if(Object.hasOwn(prefs,field))return cs.find(c=>c.id===prefs[field])||null;
  return cs.find(c=>guidance?c.name.trim().toLowerCase()==='bimbingan':c.name.trim().toLowerCase().replace(/[\s–—-]+/g,'')==='seminarujian')||null;
 }
+
+// v1.4.5: independent color presets, no effect on sub-calendar colors.
+export const COLOR_COMBINATIONS=['Monochrome','Dual Tone','Executive','Minimalist'];
+export function themeColors(theme,combination='Monochrome'){
+ const p=PALETTES.find(x=>x[0]===theme)||PALETTES[0];
+ const [name,primary,dark]=p;
+ const mode=COLOR_COMBINATIONS.includes(combination)?combination:'Monochrome';
+ return {theme:name,combination:mode,primary,top:mode==='Executive'?primary:dark,side:mode==='Dual Tone'?primary:mode==='Minimalist'?'#f5f6f8':dark,...(name==='Alabaster White'?{appearance:'Light',bg:'#ffffff'}:{})};
+}
+export function normalizeClock(value,fallback='07:00'){
+ const m=String(value??'').match(/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/);
+ return m?m[1].padStart(2,'0')+':'+m[2]:fallback;
+}
+export function todoByPeriod(tasks,today,period='upcoming',date=null){
+ return tasks.filter(t=>date?t.due===date:period==='past'?!!t.due&&t.due<today:!t.due||t.due>=today).slice().sort((a,b)=>Number(!!a.done)-Number(!!b.done)||(a.due||'9999').localeCompare(b.due||'9999'));
+}
+export function cleanupCutoff(period,today,custom=''){
+ if(period==='custom')return validDate(custom)&&custom<=today?custom:null;
+ const m=addMonths(today,-({6:6,12:12,24:24}[period]||6));
+ return m.slice(0,7)+'-'+String(Math.min(Number(today.slice(8,10)),Number(monthEnd(m).slice(8,10)))).padStart(2,'0');
+}
+// Conservative demo implementation mirrors safe cleanup behavior; ongoing series are never truncated.
+export function finishedBefore(e,cutoff){
+ if(e.deletedAt||!validDate(e.endDate)||e.endDate>=cutoff)return false;
+ const r=e.repeat||{freq:'never'};
+ if(r.freq==='never')return true;
+ const span=dayDiff(e.startDate,e.endDate);
+ if(r.end==='date')return addDays(r.until,span)<cutoff;
+ if(r.end==='count')return occurrences({...e,excluded:[]},e.startDate,addDays(cutoff,-1),true).filter(x=>x.endDate<cutoff).length>=Number(r.count||1);
+ return false;
+}

@@ -496,3 +496,45 @@ html[data-density] .month .independent-month-week > .span-event.multi-day .event
  .month .independent-month-week .month-cell {padding:0 1px 3px}
  .month .independent-month-week > .span-event.multi-day {padding:0 1px}
 }
+
+/* 1.4.4b — connection state without replacing the loaded private calendar */
+.connection-status{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:inherit}
+.status-dot.connection-reconnecting{background:#d18b10;box-shadow:0 0 0 2px #d18b1026;flex-shrink:0}
+.status-dot.connection-offline{background:#c94a4a;box-shadow:0 0 0 2px #c94a4a26;flex-shrink:0}
+.connection-button{color:var(--accent);font-weight:600;font-size:inherit;padding:1px 5px;border:1px solid currentColor;border-radius:4px;line-height:1.3;white-space:nowrap}
+@media(max-width:760px){.connection-status{gap:4px}.connection-status .notice{display:inline!important;font-size:10px;white-space:nowrap}}
+
+/* v1.4.5 — accepted theme combinations and reading density */
+.color-combinations{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:6px}
+.combination-choice{display:grid;gap:4px;text-align:left;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--bg);font-size:12px}
+.combination-choice.active{outline:2px solid var(--accent);outline-offset:-2px}
+.combination-mini{height:43px;border:1px solid var(--line);overflow:hidden;border-radius:4px;display:grid;grid-template-rows:11px 1fr}
+.combination-mini>i{display:block;border-bottom:1px solid #94a3b833}
+.combination-mini>span{display:grid;grid-template-columns:29% 1fr}.combination-mini>span>i{display:block;border-right:1px solid #94a3b833}
+.combination-mini b{display:block;background:#fff;position:relative}
+.combination-mini b::after{content:"";position:absolute;width:32%;height:5px;border-radius:2px;top:7px;left:8px;background:var(--preview-accent)}
+.combination-choice small{font-size:10px;color:var(--muted);line-height:1.25}
+@media(max-width:760px){.color-combinations{grid-template-columns:repeat(2,minmax(0,1fr))}.combination-choice small{font-size:10px}}
+/* Light color applies only to Solid style. It stays a visible, pastel-filled block. */
+.event.solid.light-event,.timed-event.solid.light-event,.span-event.solid.light-event{background:color-mix(in srgb,var(--ev) 43%,var(--bg));color:var(--text);border:0!important;box-shadow:none}
+.compact-agenda .agenda-event.solid.light-event .agenda-title strong{background:color-mix(in srgb,var(--ev) 43%,var(--bg));color:var(--text);border:0!important}
+@media(min-width:761px){.compact-agenda .agenda-day{margin-bottom:4px}}
+@media(max-width:760px){.compact-agenda .agenda-event,.compact-agenda [data-audience="student"] .agenda-event{grid-template-columns:minmax(94px,max-content) minmax(0,1fr);grid-template-areas:"time name"}.compact-agenda .agenda-location,.compact-agenda .agenda-desc{display:none!important}}
+/* Mobile uses the platform's native select UI, not a positioned overlay that can disappear behind the keyboard. */
+@media(max-width:760px),(pointer:coarse){
+ select.clock-pick:not(.picker-source),select.duration-pick:not(.picker-source),select#cal-duration:not(.picker-source){display:block!important;appearance:auto!important;-webkit-appearance:menulist!important;background-image:none!important;background:var(--bg)!important;color:var(--text)!important;-webkit-text-fill-color:var(--text);text-indent:0!important;min-height:35px;opacity:1!important;font-size:13px;min-width:0;padding:5px 3px}
+ select.clock-pick:not(.picker-source){flex:1;max-width:none!important;width:0}
+ select.duration-pick:not(.picker-source){flex:0 0 64px;width:64px;max-width:64px!important}
+}
+.todo-filters{display:flex;gap:6px;margin:5px 0 10px}
+.todo-action{font-size:11px;padding:3px 6px;white-space:nowrap}
+.danger-text{color:var(--danger,#b91c1c)}
+.task-row .task-body{min-width:0;flex:1}
+.cleanup-check{display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:400}
+.cleanup-check input{flex:0 0 auto}
+.cleanup-summary{border:1px solid var(--line);padding:10px;border-radius:6px;margin-top:10px}
+.cleanup-summary p{margin:5px 0}.cleanup-summary button{margin:3px 0}
+.usage-row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}.usage-row strong{white-space:nowrap}
+.usage-links{display:grid;gap:8px;margin-top:10px}.usage-links a{color:var(--accent)}
+.range-unloaded{margin:12px}
+@media(max-width:460px){.task-row{flex-wrap:wrap}.task-row .todo-action{font-size:10px}}
