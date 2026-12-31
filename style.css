@@ -611,3 +611,20 @@ html[data-density] .month .independent-month-week > .span-event.multi-day .event
 }
 @media(max-height:560px){.alarm-backdrop .alarm-modal .modal-body{min-height:0;padding:20px 16px;gap:12px}.alarm-backdrop .alarm-bell{width:68px;height:68px;margin:8px 0}.alarm-backdrop .alarm-bell .ico{width:32px;height:32px}.alarm-backdrop .alarm-modal .modal-head,.alarm-backdrop .alarm-modal .modal-foot{padding:12px}}
 @media(prefers-reduced-motion:reduce){.alarm-backdrop.system-alarm-motion .alarm-sparkles:before,.alarm-backdrop.system-alarm-motion .alarm-sparkles i,.alarm-backdrop.system-alarm-motion .alarm-bell,.alarm-backdrop.system-alarm-motion .alarm-bell:before,.alarm-backdrop.system-alarm-motion .alarm-bell:after{animation:none!important}}
+
+
+/* v1.4.5e — manual clock input in the same compact field. */
+#time-fields .picker-trigger.clock-pick,#time-fields .manual-clock{flex:1 1 0;min-width:0;max-width:124px;font-variant-numeric:tabular-nums}
+#time-fields .picker-trigger.clock-pick[hidden]{display:none!important}
+#time-fields .picker-trigger.clock-pick{touch-action:manipulation}
+#time-fields .manual-clock{width:0;min-height:32px;padding:5px 7px;font-size:inherit;color:var(--text);background:var(--bg);border:1px solid var(--accent);border-radius:6px}
+#time-fields .manual-clock[aria-invalid="true"]{border-color:#dc2626;outline-color:#dc2626}
+.value-picker .picker-manual{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:5px;width:100%;min-height:32px;padding:6px 7px;text-align:left;white-space:nowrap;font-size:12px;color:var(--accent);font-weight:650;background:var(--bg);border-bottom:1px solid var(--line)}
+.value-picker .picker-manual .ico{width:13px;height:13px;flex:0 0 13px}
+.value-picker .picker-manual:hover{background:var(--hover)}
+@media(max-width:760px){
+ #time-fields .picker-trigger.clock-pick,#time-fields .manual-clock{flex:1 1 0;max-width:none!important;min-width:0;min-height:35px;padding:5px 4px;font-size:13px}
+ #time-fields .picker-trigger.clock-pick{gap:3px}
+ #time-fields .picker-trigger.clock-pick>.ico{flex-basis:10px;width:10px}
+ .value-picker .picker-manual{min-height:36px}
+}

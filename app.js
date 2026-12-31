@@ -71,8 +71,8 @@ function restorePrefs(){if(!live||isStudent()){state.settings=clone(defaultSetti
 let preferenceQueue=Promise.resolve();
 async function savePrefs(){if(live&&state.session&&!isStudent()){const epoch=authEpoch,user=state.session.user.id,settings=clone(state.settings);const run=async()=>{if(epoch!==authEpoch||state.session?.user?.id!==user)return;try{await api('preferences',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user,settings})})}catch(e){toast('Unable to save preference: '+e.message)}};const task=preferenceQueue.then(run,run);preferenceQueue=task.catch(()=>{});await task}else if(!live||isStudent()){try{localStorage.setItem(prefKey(),JSON.stringify(state.settings))}catch{}}}
 function toast(msg,undo=false){clearTimeout(toastTimer);toastEl.innerHTML='<div class="toast">'+h(msg)+(undo?' '+act('Undo','undo',''):'')+(live&&!state.online&&state.session?' '+act('Reconnect','retry-connection','toast-reconnect'):'')+iconBtn('x','Dismiss','dismiss-toast')+'</div>';toastTimer=setTimeout(()=>toastEl.innerHTML='',6500)}
-function showModal(title,body,footer='',wide=false){if(state.modal==='Settings'&&title!=='Settings')settingsOrigin={tab:settingTab,scroll:overlay.querySelector?.('.modal-body')?.scrollTop||0};if(title==='Settings')settingsOrigin=null;closeValuePicker();closePopover();overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-label="'+h(title)+'"><div class="modal-head"><h2>'+h(title)+'</h2><div class="spacer"></div>'+iconBtn('x','Close','close-modal')+'</div><div class="modal-body">'+body+'</div>'+(footer?'<div class="modal-foot">'+footer+'</div>':'')+'</section></div>';state.modal=title;document.body.classList.add('modal-open');enhanceValuePickers();}
-function closeModal(){const hadModal=!!state.modal;settingsOrigin=null;closeValuePicker();overlay.innerHTML='';state.modal=null;context=null;formData=null;modalCleanup=null;document.body.classList.remove('modal-open');if(state.pendingRender&&state.online&&((state.hasSnapshot&&state.session&&!isStudent())||(isStudent()&&studentToken&&!studentInvalid))){state.pendingRender=false;render(true)}if(hadModal)queueReminderCheck()}
+function showModal(title,body,footer='',wide=false){if(state.modal==='Settings'&&title!=='Settings')settingsOrigin={tab:settingTab,scroll:overlay.querySelector?.('.modal-body')?.scrollTop||0};if(title==='Settings')settingsOrigin=null;finishManualClock(true);closeValuePicker();closePopover();overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(wide?'wide':'')+'" role="dialog" aria-modal="true" aria-label="'+h(title)+'"><div class="modal-head"><h2>'+h(title)+'</h2><div class="spacer"></div>'+iconBtn('x','Close','close-modal')+'</div><div class="modal-body">'+body+'</div>'+(footer?'<div class="modal-foot">'+footer+'</div>':'')+'</section></div>';state.modal=title;document.body.classList.add('modal-open');enhanceValuePickers();}
+function closeModal(){const hadModal=!!state.modal;settingsOrigin=null;finishManualClock(true);closeValuePicker();overlay.innerHTML='';state.modal=null;context=null;formData=null;modalCleanup=null;document.body.classList.remove('modal-open');if(state.pendingRender&&state.online&&((state.hasSnapshot&&state.session&&!isStudent())||(isStudent()&&studentToken&&!studentInvalid))){state.pendingRender=false;render(true)}if(hadModal)queueReminderCheck()}
 function reopenSettings(origin){if(origin&&(!live||state.session||isStudent())&&state.online){settings(origin.tab);const area=overlay.querySelector?.('.modal-body');if(area)area.scrollTop=origin.scroll}}
 function dismissModal(){const origin=settingsOrigin;closeModal();reopenSettings(origin)}
 function finishSettingsChange(message){const origin=settingsOrigin;closeModal();render(true);reopenSettings(origin);toast(message)}
@@ -149,7 +149,7 @@ const repeatChoices=[['never','Never'],['daily','Daily'],['weekday','Every weekd
 function eventForm(e,mode='new',original=null){if(isStudent()||!e)return;e={...e,startTime:C.normalizeClock(e.startTime),endTime:C.normalizeClock(e.endTime,'08:00'),reminder:e.allDay?0:Number(e.reminder??C.calendarReminder(calendar(e.calendarId)))};const r=e.repeat||{freq:'never'},freq=r.freq==='weekly'&&r.interval===2?'biweekly':r.freq;formData={mode,original,draft:clone(e)};showModal(mode==='edit'?'Edit Event':mode==='duplicate'?'Duplicate Event':'New Event','<form id="event-form" autocomplete="off"><div id="event-connection" class="event-connection notice-box" '+(!live||state.online?'hidden':'')+'><span>Connection interrupted. Your form has been kept.</span>'+act('Reconnect','retry-connection','outline')+'</div><div class="event-calendar-first">'+field('calendar','<select name="calendarId" aria-label="Sub-calendar">'+calendarOptions(e.calendarId)+'</select>')+'<div id="holiday-public-warning" class="small muted" '+(['public','full','category'].includes(C.calendarVisibility(calendar(e.calendarId)))?'':'hidden')+'>Students can see information from this calendar. Do not include private details.</div></div><input class="title-input" name="title" placeholder="Add a title" maxlength="240" required value="'+h(e.title)+'"><div style="display:flex;flex-direction:column;gap:12px;margin-top:14px">'+field('calendar','<div class="fields"><input type="date" required name="startDate" value="'+h(e.startDate)+'"><span class="sep">—</span><input type="date" required name="endDate" value="'+h(e.endDate)+'"></div>')+'<div class="form-meta" style="margin-left:30px"><label><input type="checkbox" name="allDay" '+(e.allDay?'checked':'')+'> All day</label><span class="muted">Time input: Asia/Jakarta (WIB)</span></div>'+'<div class="form-row" id="event-time-row" '+(e.allDay?'hidden':'')+'>'+I('clock')+'<div class="fields" id="time-fields">' + clockFields('startTime',e.startTime)+'<span class="sep">—</span>'+clockFields('endTime',e.endTime)+'<select name="minutes" class="duration-pick" aria-label="Duration in minutes">'+durationOptions(Math.max(1,duration(e)))+'</select><span class="sep small">min</span></div></div>'+field('repeat','<select name="freq">'+repeatChoices.map(([v,l])=>opt(v,l,freq)).join('')+'</select>')+'<div id="repeat-settings"></div>'+field('pin','<input name="location" placeholder="Location" maxlength="240" value="'+h(e.location)+'">')+field('note','<textarea name="description" rows="2" maxlength="2000" placeholder="Description">'+h(e.description)+'</textarea>')+field('bell','<select name="reminder" aria-label="Reminder" '+(e.allDay?'disabled':'')+'>'+eventReminderOptions(e.reminder)+'</select>')+'</div></form>',act('Cancel','close-modal')+act('Save','save-event','primary'));formData={mode,original,draft:clone(e)};drawRepeat(r);if(innerWidth>760&&!matchMedia('(pointer: coarse)').matches)setTimeout(()=>$('#event-form [name='+(mode==='new'?'calendarId':'title')+']')?.focus(),30)}
 function drawRepeat(r){const form=$('#event-form');if(!form)return;const freq=form.freq.value;const isCustom=freq==='custom',monthly=freq==='monthly'||isCustom&&r.unit==='month';$('#repeat-settings').innerHTML=freq==='never'?'':'<div class="subform">'+(isCustom?'<div class="fields"><label>Repeat every</label><input name="interval" type="number" min="1" max="365" value="'+(r.interval||1)+'" style="max-width:72px"><select name="unit">'+['day','week','month','year'].map(v=>opt(v,v,r.unit||'week')).join('')+'</select></div>'+((r.unit||'week')==='week'?'<div class="weekday-pick">'+DAYS.map((d,i)=>'<label>'+d+'<input type="checkbox" name="days" value="'+i+'" '+((r.days||[weekday(form.startDate.value)]).includes(i)?'checked':'')+'></label>').join('')+'</div>':''):'')+(monthly?'<div class="fields"><label>Monthly pattern</label><select name="monthlyMode">'+opt('date','Same date',r.monthlyMode)+opt('weekday','Same weekday position',r.monthlyMode)+'</select></div>':'')+'<div class="fields"><label>Ends</label><select name="repeatEnd">'+opt('never','Never',r.end)+opt('date','On a date',r.end)+opt('count','After occurrences',r.end)+'</select></div><div id="repeat-end">'+(r.end==='date'?'<input name="until" type="date" value="'+h(r.until||addMonths(form.startDate.value,1))+'" min="'+h(form.startDate.value)+'" required>':r.end==='count'?'<div class="fields"><input type="number" min="1" max="10000" name="count" value="'+(r.count||7)+'"><span>occurrences</span></div>':'')+'</div></div>'}
 function readRepeat(){const f=$('#event-form'),freq=f.freq.value;if(freq==='never')return {freq:'never',interval:1,end:'never'};const r={freq:freq==='biweekly'?'weekly':freq,interval:freq==='biweekly'?2:freq==='custom'?Number(f.interval?.value||1):1,end:f.repeatEnd?.value||'never'};if(freq==='custom'){r.unit=f.unit?.value||'week';r.days=[...f.querySelectorAll('[name=days]:checked')].map(x=>Number(x.value))}if(f.monthlyMode)r.monthlyMode=f.monthlyMode.value;if(r.end==='date')r.until=f.until?.value||f.startDate.value;if(r.end==='count')r.count=Number(f.count?.value||7);return r}
-function readForm(){const f=$('#event-form');if(!formData||!f?.reportValidity())return null;const e={...formData.draft,title:f.elements.namedItem("title").value.trim(),startDate:f.startDate.value,endDate:f.endDate.value,startTime:f.startTime.value,endTime:f.endTime.value,allDay:f.allDay.checked,repeat:readRepeat(),location:f.location.value.trim(),description:f.description.value.trim(),calendarId:f.calendarId.value,reminder:f.allDay.checked?0:Number(f.reminder.value)};if(!e.title||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.startTime)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.endTime)||!canEdit(calendar(e.calendarId))||e.endDate<e.startDate||duration(e)<=0){toast('Check the title, calendar and start/end time.');return null}if(e.repeat.freq==='custom'&&e.repeat.unit==='week'&&!e.repeat.days.length){toast('Select at least one weekday.');return null}if(e.repeat.end==='date'&&e.repeat.until<e.startDate){toast('Repeat end must follow the start date.');return null}return e}
+function readForm(){const f=$('#event-form');if(!formData||!f||!finishManualClock(false,true)||!f.reportValidity())return null;const e={...formData.draft,title:f.elements.namedItem("title").value.trim(),startDate:f.startDate.value,endDate:f.endDate.value,startTime:f.startTime.value,endTime:f.endTime.value,allDay:f.allDay.checked,repeat:readRepeat(),location:f.location.value.trim(),description:f.description.value.trim(),calendarId:f.calendarId.value,reminder:f.allDay.checked?0:Number(f.reminder.value)};if(!e.title||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.startTime)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.endTime)||!canEdit(calendar(e.calendarId))||e.endDate<e.startDate||duration(e)<=0){toast('Check the title, calendar and start/end time.');return null}if(e.repeat.freq==='custom'&&e.repeat.unit==='week'&&!e.repeat.days.length){toast('Select at least one weekday.');return null}if(e.repeat.end==='date'&&e.repeat.until<e.startDate){toast('Repeat end must follow the start date.');return null}return e}
 function setEndFromDuration(f,n){const k=C.minuteKey(f.startDate.value,f.startTime.value)+n;f.endDate.value=C.keyDate(k);setClock(f,'endTime',C.keyTime(k))}
 function showScope(e,callback,verb){context={e,callback};showModal(verb+' recurring event','<p style="margin:0">Which events would you like to '+verb.toLowerCase()+'?</p><div style="display:grid;gap:11px"><label><input type="radio" name="scope" value="this" checked> This event</label><label><input type="radio" name="scope" value="following"> This and following events</label><label><input type="radio" name="scope" value="all"> All events</label></div>',act('Cancel','close-modal')+act(verb==='Delete'?'Delete':'Done','confirm-scope',verb==='Delete'?'danger-confirm':'primary'));context={e,callback}}
 let eventSaveWorking=false;
@@ -241,7 +241,7 @@ function settings(tab=settingTab){if(isStudent()&&!['Appearance','About'].includ
  else if(tab==='Data'){body+='<div class="setting"><div><label>Export calendar</label><p>Excel or ICS · choose a month, year, date range or all events.</p></div>'+act('Export','export')+'</div><div class="setting"><div><label>Import events</label><p>Excel, CSV or ICS. Review before saving.</p></div>'+act('Import','import')+'</div><div class="setting"><div><label>Trash</label><p>Restore deleted events within 30 days.</p></div>'+act('Open Trash','trash')+'</div><div class="setting"><div><label>Clean up old data</label><p>Preview and remove finished events or old tasks.</p></div>'+act('Clean up','cleanup')+'</div><div class="setting"><div><label>Storage &amp; usage</label><p>Database size, loaded records and session transfer.</p></div>'+act('View usage','data-usage')+'</div><div class="notice-box">Indonesian Holidays: 2027 national holidays are bundled. Future years require an updated official dataset.</div>'}
  else if(tab==='Access'){body+=bookingSettingsMarkup()+studentOrderMarkup()+'<div class="setting"><div><label>Change password</label><p>Update the password for your account.</p></div>'+act('Change','change-password')+'</div><div class="setting"><div><label>Student calendar visibility</label><p>Configure each private or shared calendar individually.</p></div>'+act('Manage','settings-tab','outline','data-tab="Calendars"')+'</div>'+'<div class="notice-box">Your title and group name are editable. The account roles are separate from these display names.</div><div class="setting"><div><label>Schedule title</label><p>'+h(scheduleName())+'</p></div>'+act('Rename','rename-profile')+'</div><div class="setting"><div><label>Student viewing link</label><p>Published calendars and pending requests. Anyone possessing or guessing the short link can view them.</p></div>'+(!live?'<span class="small muted">Production setup required</span>':act('Manage','student-link','primary'))+'</div>'+(owner()==='valensi'?'<div class="setting"><div><label>Partner account</label><p>'+h(shortName('kuni'))+' · '+(activeProfile('kuni')?'Active':'Disabled — data retained')+'</p></div>'+act(activeProfile('kuni')?'Disable':'Enable','partner-toggle','outline')+'</div>':'')+(!live?'<div class="alert">Preview only. Student and owner roles simulate the working layout; real data will use Supabase.</div><div class="setting"><label>Preview as</label><select id="preview-role">'+[['valensi',shortName('valensi')],['kuni',shortName('kuni')],['student-valensi','Student — '+shortName('valensi')],['student-kuni','Student — '+shortName('kuni')]].filter(([v])=>!v.includes('kuni')||activeProfile('kuni')).map(([v,l])=>opt(v,l,state.role)).join('')+'</select></div>':'')}
 
- else body+='<div style="display:flex;align-items:center;gap:12px">'+brandMark()+'<div><strong>VK Schedule v1.4.5d</strong><div class="small muted">Prestige Blue · Asia/Jakarta</div></div></div><div class="notice-box">'+(live?'Online calendar. No device access except optional notifications and user-selected event import.':'Interactive private preview — sample data only. Use this version to test the layout and scheduling tools; changes reset when reloaded.')+'</div><div class="about-credit">Designed &amp; Developed by <a href="https://www.valensikautsar.com" target="_blank" rel="noopener noreferrer">Valensi Kautsar</a></div>'+(!isStudent()?act(I('device')+' Install app','install','primary')+'<div class="small muted">Android: open in Chrome, select Install app / Add to Home screen. On Windows use Edge or Chrome. The preview might not be installable inside an embedded viewer; use the browser.</div>':'');
+ else body+='<div style="display:flex;align-items:center;gap:12px">'+brandMark()+'<div><strong>VK Schedule v1.4.5e</strong><div class="small muted">Prestige Blue · Asia/Jakarta</div></div></div><div class="notice-box">'+(live?'Online calendar. No device access except optional notifications and user-selected event import.':'Interactive private preview — sample data only. Use this version to test the layout and scheduling tools; changes reset when reloaded.')+'</div><div class="about-credit">Designed &amp; Developed by <a href="https://www.valensikautsar.com" target="_blank" rel="noopener noreferrer">Valensi Kautsar</a></div>'+(!isStudent()?act(I('device')+' Install app','install','primary')+'<div class="small muted">Android: open in Chrome, select Install app / Add to Home screen. On Windows use Edge or Chrome. The preview might not be installable inside an embedded viewer; use the browser.</div>':'');
  showModal('Settings',body,act('Done','close-modal'),true);const area=overlay.querySelector?.('.modal-body');if(area)area.scrollTop=scroll}
 async function updatePref(el){const k=el.dataset.pref,previousScale=timeScale(),oldScroll=$('.view-area')?.scrollTop||0;if(isStudent()&&!['zone','mini','fontSize','density','agendaFilter','appearance','desktopScale','mobileScale'].includes(k))return;state.settings[k]=el.type==='checkbox'?el.checked:el.value;if(k==='reminderMotion'){state.settings.reminderMotion=normalizeReminderMotion(state.settings);state.settings.animatedReminders=state.settings.reminderMotion!=='static'}if(['primary','side','top','bg'].includes(k))state.settings.combination='Custom';applyTheme();if(k==='zone'){state.date=state.mini=today()}render(true);if(['density','desktopScale','mobileScale'].includes(k)&&['Week','Day'].includes(state.view)&&!state.search)$('.view-area').scrollTop=oldScroll*timeScale()/previousScale;if(['zone','agendaFilter'].includes(k))fetchStudentIfLive();await savePrefs()}
 function previewRole(role){if(live||role.includes('kuni')&&!activeProfile('kuni'))return;state.role=role;state.booking=state.demoBooking[owner()];state.studentBookingEnabled=isStudent()&&state.booking.enabled;state.studentShowNames=state.booking.show_names;state.hidden=new Set();state.search='';state.undo=[];state.redo=[];restorePrefs();state.date=state.mini=today();closeModal();render();toast(isStudent()?'Previewing read-only availability':('Previewing '+ownName()))}
@@ -277,7 +277,7 @@ let hoverTimer;document.addEventListener('pointerover',e=>{const el=e.target.clo
 document.addEventListener('pointerout',e=>{if(e.target.closest('[data-key]')){clearTimeout(hoverTimer);tip.innerHTML=''}});
 // Empty date/slot area opens the compact new event form; event and to-do controls do not bubble into it.
 document.addEventListener('click',e=>{if(isStudent()||state.modal||state.drag||e.target.closest('[data-action],button,input,select,textarea,[data-resize]'))return;const slot=e.target.closest('.time-slot');if(slot){newEvent(slot.dataset.day,slot.dataset.start);return}const cell=e.target.closest('.month-cell,.all-row [data-day]');if(cell)newEvent(cell.dataset.day)});
-document.addEventListener('change',async e=>{const el=e.target,f=el.closest('#event-form');if(f){if(el.name==='allDay'){const tf=$('#event-time-row');if(tf)tf.hidden=el.checked;const cal=calendar(f.calendarId.value);setEventReminder(f,el.checked?0:C.calendarReminder(cal));if(!el.checked){let n=C.minuteKey(f.endDate.value,f.endTime.value)-C.minuteKey(f.startDate.value,f.startTime.value);if(!Number.isFinite(n)||n<=0){n=C.calendarDuration(cal);setEndFromDuration(f,n)}f.minutes.innerHTML=durationOptions(n);f.minutes.value=n>180?'custom':String(n)}}
+document.addEventListener('change',async e=>{const el=e.target,f=el.closest('#event-form');if(f){if(el.name==='allDay'){if(el.checked)finishManualClock(true);const tf=$('#event-time-row');if(tf)tf.hidden=el.checked;const cal=calendar(f.calendarId.value);setEventReminder(f,el.checked?0:C.calendarReminder(cal));if(!el.checked){let n=C.minuteKey(f.endDate.value,f.endTime.value)-C.minuteKey(f.startDate.value,f.startTime.value);if(!Number.isFinite(n)||n<=0){n=C.calendarDuration(cal);setEndFromDuration(f,n)}f.minutes.innerHTML=durationOptions(n);f.minutes.value=n>180?'custom':String(n)}}
  else if(el.name==='startDate'||el.name==='startTime'){if(!f.allDay.checked)setEndFromDuration(f,Math.max(1,Number(f.minutes.value)||(Number(f.minutes.selectedOptions?.[0]?.dataset?.minutes)||60)));else if(f.endDate.value<f.startDate.value)f.endDate.value=f.startDate.value}
  else if(el.name==='minutes'){if(formData)formData.durationEdited=true;if(el.value!=='custom')setEndFromDuration(f,Math.max(1,Number(el.value)||60))}
  else if(el.name==='endDate'||el.name==='endTime'){if(formData)formData.durationEdited=true;const n=C.minuteKey(f.endDate.value,f.endTime.value)-C.minuteKey(f.startDate.value,f.startTime.value);f.minutes.innerHTML=durationOptions(Math.max(1,n));f.minutes.value=n>180?'custom':Math.max(1,n)}
@@ -677,7 +677,7 @@ async function moveStudentOrder(id,step){
 
 // Scroll-anchored lists. Native selects remain as the form's value source;
 // the visible buttons provide consistent positioning across browsers and touch devices.
-let valuePicker=null, pickerSerial=0;
+let valuePicker=null, pickerSerial=0, manualClock=null, lastClockClick=null;
 function themeCombinationMarkup(){
  const labels={'Monochrome':'Same dark tone','Dual Tone':'Dark header, accent sidebar','Executive':'Accent header, dark sidebar','Minimalist':'Dark header, light sidebar'};
  return '<div class="appearance-palette combination-palette"><strong>Color combination</strong><div class="color-combinations">'+C.COLOR_COMBINATIONS.map(mode=>{const p=C.themeColors(state.settings.theme,mode);return '<button type="button" data-action="theme-combination" data-combination="'+h(mode)+'" class="combination-choice '+(state.settings.combination===mode?'active':'')+'" aria-pressed="'+(state.settings.combination===mode)+'"><span class="combination-mini"><i style="background:'+h(p.top)+'"></i><span><i style="background:'+h(p.side)+'"></i><b style="--preview-accent:'+h(p.primary)+'"></b></span></span><strong>'+h(mode)+'</strong><small>'+h(labels[mode])+'</small></button>'}).join('')+'</div>'+(state.settings.combination==='Custom'?'<div class="small muted">Custom colors active.</div>':'')+'</div>'
@@ -737,14 +737,61 @@ async function usageDialog(){
  $('#usage-result').innerHTML='<div class="usage-grid">'+row('Database (PostgreSQL estimate)',data.database_bytes!=null?readableBytes(data.database_bytes):'Demo')+row('My active event series',data.own_events)+row('Shared event series',data.shared_events)+row('My tasks',data.own_tasks)+row('My expired Trash',data.expired_trash)+row('Event series currently loaded',state.events.length)+row('JSON received this session',readableBytes(state.transfer.received))+row('JSON sent this session',readableBytes(state.transfer.sent))+row('REST requests this session',state.transfer.requests)+row('Sync mode',realtimeReady?'Realtime + partial':state.syncMode==='delta'?'Partial refresh':'Legacy / preview')+'</div>';
  }catch(e){if($('#usage-result')&&state.modal==='Storage & usage')$('#usage-result').textContent=unavailableRPC(e)?'Install the v1.4.5 SQL migration to view database statistics.':'Usage temporarily unavailable.'}
 }
+// Exact manual input is intentionally separate from the 15-minute options.
+// An invalid time must never silently fall back to the default clock.
+function parseManualClock(raw){
+ const v=String(raw??'').trim();
+ const m=v.match(/^([0-9]{1,2})[.:,]([0-9]{2})$/)||v.match(/^([0-9]{1,2})([0-9]{2})$/);
+ if(!m||Number(m[1])>23||Number(m[2])>59)return null;
+ return m[1].padStart(2,'0')+':'+m[2];
+}
+function finishManualClock(cancel=false,focus=false){
+ const edit=manualClock;if(!edit)return true;
+ const {input,button,select}=edit,form=select.form,time=cancel?null:parseManualClock(input.value);
+ if(!cancel&&!time){
+  input.setCustomValidity('Enter a valid time, e.g. 13.21 (00.00–23.59).');
+  input.setAttribute('aria-invalid','true');
+  if(focus){input.focus();input.reportValidity()}
+  return false;
+ }
+ manualClock=null;input.remove();button.hidden=false;
+ if(!cancel&&form&&select.value!==time){
+  setClock(form,select.name,time);
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ refreshValuePickers();
+ if(focus&&button.isConnected)button.focus({preventScroll:true});
+ return true;
+}
+function startManualClock(button){
+ const select=button?._pickerSource;
+ if(!select||!select.classList.contains('clock-pick')||select.disabled||isStudent()||!select.form||select.form.allDay?.checked)return false;
+ if(manualClock?.button===button){manualClock.input.focus();return true}
+ if(!finishManualClock(false,true))return false;
+ closeValuePicker();lastClockClick=null;
+ const input=document.createElement('input');
+ input.type='text';input.className='manual-clock';input.inputMode='decimal';input.enterKeyHint='done';input.autocomplete='off';input.spellcheck=false;input.maxLength=5;input.value=select.value.replace(':','.');
+ input.setAttribute('aria-label',select.getAttribute('aria-label')+' (manual HH.MM)');
+ input.setAttribute('title','Enter HH.MM. Enter to apply, Escape to cancel.');
+ button.insertAdjacentElement('afterend',input);button.hidden=true;
+ manualClock={input,button,select};
+ input.addEventListener('input',()=>{input.setCustomValidity('');input.removeAttribute('aria-invalid')});
+ input.addEventListener('blur',()=>{if(manualClock?.input===input)finishManualClock(false,false)});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();finishManualClock(e.key==='Escape',true)}});
+ input.focus({preventScroll:true});input.select();
+ return true;
+}
 function enhanceValuePickers(){
- if(innerWidth<=760||matchMedia('(pointer: coarse)').matches)return;
+ const coarse=innerWidth<=760||matchMedia('(pointer: coarse)').matches;
+ // Use a custom picker for clocks on all devices, so double-tap and manual
+ // entry work on touch screens; keep the native duration dropdown on mobile.
  for(const select of overlay.querySelectorAll('select.clock-pick,select.duration-pick,select#cal-duration')){
-  if(select._pickerButton)continue;
+  if(select._pickerButton||(coarse&&!select.classList.contains('clock-pick')))continue;
   const button=document.createElement('button');
   button.type='button';button.className='picker-trigger '+(select.id==='cal-duration'?'calendar-duration-trigger':select.className);
   button.setAttribute('aria-haspopup','listbox');button.setAttribute('aria-expanded','false');
   button.setAttribute('aria-label',select.getAttribute('aria-label')||'Default duration in minutes');
+  if(select.classList.contains('clock-pick')){button.title='Double-click or double-tap to type a time (HH.MM). You can also use F2.';button.setAttribute('aria-keyshortcuts','F2')}
   select.insertAdjacentElement('afterend',button);select._pickerButton=button;button._pickerSource=select;
   select.classList.add('picker-source');select.setAttribute('aria-hidden','true');select.tabIndex=-1;
  }
@@ -760,41 +807,62 @@ function closeValuePicker(restoreFocus=false){
  if(!valuePicker)return;const {popup,button}=valuePicker;valuePicker=null;popup.remove();button.setAttribute('aria-expanded','false');button.removeAttribute('aria-controls');if(restoreFocus&&button.isConnected)button.focus({preventScroll:true});
 }
 function pickIndex(i){
- const p=valuePicker;if(!p)return;const option=p.select.options[i];if(!option||option.disabled)return;
- p.select.selectedIndex=i;closeValuePicker(true);p.select.dispatchEvent(new Event('change',{bubbles:true}));refreshValuePickers();
+ const p=valuePicker;if(!p)return;
+ if(i===-1&&p.manualButton){startManualClock(p.button);return}
+ const option=p.select.options[i];if(!option||option.disabled)return;
+ lastClockClick=null;p.select.selectedIndex=i;closeValuePicker(true);p.select.dispatchEvent(new Event('change',{bubbles:true}));refreshValuePickers();
 }
 function openValuePicker(button){
  const select=button._pickerSource;if(!select||select.disabled)return;
+ if(manualClock&&!finishManualClock(false,true))return;
  if(valuePicker?.button===button){closeValuePicker(true);return}closeValuePicker();closePopover();
+ const clock=select.classList.contains('clock-pick');
  const z=uiScale(),r=button.getBoundingClientRect(),vW=innerWidth/z,vH=innerHeight/z,below=vH-r.bottom/z-7,above=r.top/z-7;
- const opensBelow=below>=110||below>=above,maxH=Math.max(62,Math.min(240,opensBelow?below:above)),width=Math.max(r.width/z,104);
- const popup=document.createElement('div');popup.className='value-picker';popup.id='vk-picker-'+(++pickerSerial);popup.setAttribute('role','listbox');popup.setAttribute('aria-label',button.getAttribute('aria-label'));popup.style.width=Math.min(vW-12,width)+'px';popup.style.maxHeight=maxH+'px';popup.style.left=Math.max(6,Math.min(vW-width-6,r.left/z))+'px';
- popup.innerHTML=Array.from(select.options,(o,i)=>'<button type="button" tabindex="-1" role="option" class="picker-option'+(o.selected?' selected':'')+'" aria-selected="'+o.selected+'" data-picker-index="'+i+'" '+(o.disabled?'disabled':'')+'>'+h(o.textContent)+'</button>').join('')+'<div class="picker-spacer" aria-hidden="true"></div>';
+ const opensBelow=below>=110||below>=above,maxH=Math.max(62,Math.min(240,opensBelow?below:above)),width=Math.min(vW-12,Math.max(r.width/z,clock?126:104));
+ const popup=document.createElement('div');popup.className='value-picker';popup.id='vk-picker-'+(++pickerSerial);popup.setAttribute('role','listbox');popup.setAttribute('aria-label',button.getAttribute('aria-label'));popup.style.width=width+'px';popup.style.maxHeight=maxH+'px';popup.style.left=Math.max(6,Math.min(vW-width-6,r.left/z))+'px';
+ popup.innerHTML=(clock?'<button type="button" tabindex="-1" role="option" aria-selected="false" class="picker-manual">'+I('edit')+' Type time…</button>':'')+Array.from(select.options,(o,i)=>'<button type="button" tabindex="-1" role="option" class="picker-option'+(o.selected?' selected':'')+'" aria-selected="'+o.selected+'" data-picker-index="'+i+'" '+(o.disabled?'disabled':'')+'>'+h(o.textContent)+'</button>').join('');
  document.body.appendChild(popup);popup.style.top=Math.max(6,opensBelow?r.bottom/z+3:r.top/z-popup.offsetHeight-3)+'px';
  button.setAttribute('aria-expanded','true');button.setAttribute('aria-controls',popup.id);
- const options=Array.from(popup.querySelectorAll('.picker-option')),index=Math.max(0,select.selectedIndex);
- valuePicker={select,button,popup,options,index};
+ const options=Array.from(popup.querySelectorAll('.picker-option')),index=Math.max(0,select.selectedIndex),manualButton=popup.querySelector('.picker-manual');
+ valuePicker={select,button,popup,options,index,manualButton};
  const item=options[index];if(item){
-  popup.querySelector('.picker-spacer').style.height=Math.max(0,popup.clientHeight-item.offsetHeight)+'px';
+  // Align the chosen item near the top when possible, without fake blank
+  // space beyond the last option at 23.45 or 180 minutes.
   popup.scrollTop=item.offsetTop-options[0].offsetTop;
   item.focus({preventScroll:true});
  }
 }
 document.addEventListener('click',e=>{
- const button=e.target.closest?.('.picker-trigger'),item=e.target.closest?.('.picker-option');
- if(button||item){e.preventDefault();e.stopImmediatePropagation();if(button)openValuePicker(button);else pickIndex(Number(item.dataset.pickerIndex));return}
+ const button=e.target.closest?.('.picker-trigger'),item=e.target.closest?.('.picker-option'),manual=e.target.closest?.('.picker-manual');
+ if(button||item||manual){
+  e.preventDefault();e.stopImmediatePropagation();
+  if(manual){if(valuePicker)startManualClock(valuePicker.button);return}
+  if(item){pickIndex(Number(item.dataset.pickerIndex));return}
+  const isClock=button._pickerSource?.classList.contains('clock-pick'),now=Date.now();
+  const double=isClock&&(e.detail>=2||(e.detail!==0&&lastClockClick?.button===button&&now-lastClockClick.at<=400));
+  if(double){startManualClock(button);return}
+  lastClockClick=isClock&&e.detail!==0?{button,at:now}:null;
+  openValuePicker(button);return
+ }
+ lastClockClick=null;
  if(valuePicker&&!e.target.closest?.('.value-picker'))closeValuePicker();
+},true);
+document.addEventListener('dblclick',e=>{
+ const button=e.target.closest?.('.picker-trigger.clock-pick');
+ if(button){e.preventDefault();e.stopImmediatePropagation();startManualClock(button)}
 },true);
 document.addEventListener('keydown',e=>{
  const p=valuePicker,button=e.target.closest?.('.picker-trigger');
+ if(e.key==='F2'&&(button?._pickerSource?.classList.contains('clock-pick')||p?.manualButton)){e.preventDefault();e.stopImmediatePropagation();startManualClock(button||p.button);return}
  if(!p){if(button&&['ArrowDown','ArrowUp','Enter',' '].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();openValuePicker(button)}return}
  if(e.key==='Tab'){closeValuePicker(true);return}
  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeValuePicker(true);return}
  if(!p.popup.contains(e.target)&&e.target!==p.button)return;
  if(['ArrowDown','ArrowUp','Home','End','Enter',' '].includes(e.key)){
   e.preventDefault();e.stopImmediatePropagation();if(['Enter',' '].includes(e.key)){pickIndex(p.index);return}
-  const next=e.key==='Home'?0:e.key==='End'?p.options.length-1:Math.max(0,Math.min(p.options.length-1,p.index+(e.key==='ArrowDown'?1:-1)));
-  p.index=next;p.options[next]?.focus({preventScroll:true});const item=p.options[next];if(item){if(item.offsetTop<p.popup.scrollTop)p.popup.scrollTop=item.offsetTop;else if(item.offsetTop+item.offsetHeight>p.popup.scrollTop+p.popup.clientHeight)p.popup.scrollTop=item.offsetTop+item.offsetHeight-p.popup.clientHeight;}
+  const min=p.manualButton?-1:0;
+  const next=e.key==='Home'?min:e.key==='End'?p.options.length-1:Math.max(min,Math.min(p.options.length-1,p.index+(e.key==='ArrowDown'?1:-1)));
+  p.index=next;const item=next===-1?p.manualButton:p.options[next];item?.focus({preventScroll:true});if(item&&next!==-1){const inset=p.manualButton?.offsetHeight||0;if(item.offsetTop<p.popup.scrollTop+inset)p.popup.scrollTop=item.offsetTop-inset;else if(item.offsetTop+item.offsetHeight>p.popup.scrollTop+p.popup.clientHeight)p.popup.scrollTop=item.offsetTop+item.offsetHeight-p.popup.clientHeight}
  }
 },true);
 document.addEventListener('scroll',e=>{if(valuePicker&&!valuePicker.popup.contains(e.target)&&e.target!==valuePicker.popup)closeValuePicker()},true);
