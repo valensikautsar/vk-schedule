@@ -100,6 +100,15 @@ export function demoEvents(date=todayWib()){
  add(30,'kuni-1','Campus activities','08:00','12:00');
  return ev;
 }
+// A newly inserted event must never carry the revision of an existing row.
+export function freshEventCopy(source,patch={}){
+ const draft={...structuredClone(source),...structuredClone(patch),id:uid()};
+ for(const k of ['_revision','revision','key','seriesId','occurrenceDate','_stored','icsUid','requestId','bookingStatus','readonly','studentRequestId'])delete draft[k];
+ return draft;
+}
+export function duplicateEventDraft(source){
+ return freshEventCopy(storedEvent(source),{excluded:[],deletedAt:null});
+}
 export function changeOccurrence(master,occ,patch,scope,remove=false){
  const old={...master},now=new Date().toISOString(),isRepeat=master.repeat?.freq&&master.repeat.freq!=='never';
  if(!isRepeat||scope==='all'){
@@ -109,16 +118,14 @@ export function changeOccurrence(master,occ,patch,scope,remove=false){
  }
  if(scope==='this'){
    const first={...master,excluded:[...new Set([...(master.excluded||[]),occ.occurrenceDate])]};
-   const instance={...occ,...patch,id:uid(),repeat:{freq:'never',interval:1,end:'never'},excluded:[],deletedAt:remove?now:null};
-   delete instance.key;delete instance.seriesId;delete instance.occurrenceDate;
+   const instance=freshEventCopy(occ,{...patch,repeat:{freq:'never',interval:1,end:'never'},excluded:[],deletedAt:remove?now:null});
    return [first,instance];
  }
  const prev=addDays(occ.occurrenceDate,-1),past=occurrences(master,master.startDate,prev,true).filter(o=>o.startDate<=prev).length;
  const first=past===0?{...master,deletedAt:now}:{...master,repeat:{...master.repeat,end:'date',until:prev},excluded:(master.excluded||[]).filter(d=>d<=prev)};
  const nextRepeat={...(patch.repeat||master.repeat)};
  if(master.repeat.end==='count'&&nextRepeat.end==='count'&&Number(nextRepeat.count)===Number(master.repeat.count))nextRepeat.count=Math.max(1,Number(master.repeat.count)-past);
- const next={...occ,...patch,id:uid(),repeat:nextRepeat,excluded:(master.excluded||[]).filter(d=>d>=occ.occurrenceDate),deletedAt:remove?now:null};
- delete next.key;delete next.seriesId;delete next.occurrenceDate;
+ const next=freshEventCopy(occ,{...patch,repeat:nextRepeat,excluded:(master.excluded||[]).filter(d=>d>=occ.occurrenceDate),deletedAt:remove?now:null});
  return [first,next];
 }
 export function parseICS(raw,calendarId){

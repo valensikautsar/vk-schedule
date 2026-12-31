@@ -538,3 +538,24 @@ html[data-density] .month .independent-month-week > .span-event.multi-day .event
 .usage-links{display:grid;gap:8px;margin-top:10px}.usage-links a{color:var(--accent)}
 .range-unloaded{margin:12px}
 @media(max-width:460px){.task-row{flex-wrap:wrap}.task-row .todo-action{font-size:10px}}
+
+/* 1.4.5a — preserve visible clock values and exact custom duration. The older
+   .clock-pick>span rule sized a colon for a two-select clock; it must not
+   collapse the text of the new single-select picker. */
+.event-calendar-first{display:grid;gap:4px;margin-bottom:10px}
+.event-calendar-first select{min-width:0;flex:1;width:100%}
+.event-calendar-first #holiday-public-warning{margin-left:30px}
+#event-time-row[hidden]{display:none!important}
+#time-fields{min-width:0;flex:1}
+#time-fields .picker-trigger.clock-pick>.picker-label{flex:1 1 auto;min-width:0;overflow:visible;text-overflow:clip;font-size:inherit;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+#time-fields .picker-trigger.clock-pick>.ico,#time-fields .picker-trigger.duration-pick>.ico{flex:0 0 12px}
+#time-fields .picker-trigger.duration-pick>.picker-label{flex:1 1 auto;min-width:0;overflow:visible;text-overflow:clip;font-variant-numeric:tabular-nums;white-space:nowrap}
+#time-fields .duration-pick,#time-fields .picker-trigger.duration-pick{flex:0 0 78px;max-width:78px!important;min-width:78px}
+.event-connection{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:0 0 8px;font-size:12px}
+.event-connection[hidden]{display:none!important}
+.toast-reconnect{color:inherit;white-space:nowrap;text-decoration:underline;padding:4px}
+@media(max-width:760px){
+ #time-fields .duration-pick,#time-fields .picker-trigger.duration-pick{flex:0 0 67px;max-width:67px!important;min-width:67px}
+ #time-fields select.clock-pick:not(.picker-source){min-width:60px;max-width:none!important;flex:1 1 0;width:0;padding-left:5px;padding-right:3px;font-size:13px;color:var(--text)}
+ .event-calendar-first{margin-bottom:5px}
+}
