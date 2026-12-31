@@ -179,7 +179,7 @@
 @keyframes alarm-gradient{to{transform:rotate(360deg)}}
 @keyframes alarm-particle{0%,100%{opacity:.2;transform:translateY(4px)}50%{opacity:.7;transform:translateY(-8px)}}
 @keyframes alarm-bell{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-@media(prefers-reduced-motion:reduce){.animated-alarm *,.animated-alarm *:before{animation:none!important}}
+
 @media(max-width:760px){.span-week .cell-top .cell-add{display:none}.span-event{padding:0 1px}.booking-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.student-request-top{font-size:10px}.clock-pick select{font-size:11px}.calendar-setting-row .drag-grip{display:none}}
 .alarm-snooze{background:color-mix(in srgb,var(--accent) 72%,#142A4D);border-color:color-mix(in srgb,var(--accent) 60%,#DEE9FF)}
 .alarm-snooze:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 60%,#1F3D69)}
@@ -610,4 +610,4 @@ html[data-density] .month .independent-month-week > .span-event.multi-day .event
  .alarm-backdrop .alarm-ok{min-width:170px;min-height:48px}
 }
 @media(max-height:560px){.alarm-backdrop .alarm-modal .modal-body{min-height:0;padding:20px 16px;gap:12px}.alarm-backdrop .alarm-bell{width:68px;height:68px;margin:8px 0}.alarm-backdrop .alarm-bell .ico{width:32px;height:32px}.alarm-backdrop .alarm-modal .modal-head,.alarm-backdrop .alarm-modal .modal-foot{padding:12px}}
-@media(prefers-reduced-motion:reduce){.alarm-backdrop.animated-alarm .alarm-sparkles:before,.alarm-backdrop.animated-alarm .alarm-sparkles i,.alarm-backdrop.animated-alarm .alarm-bell,.alarm-backdrop.animated-alarm .alarm-bell:before,.alarm-backdrop.animated-alarm .alarm-bell:after{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.alarm-backdrop.system-alarm-motion .alarm-sparkles:before,.alarm-backdrop.system-alarm-motion .alarm-sparkles i,.alarm-backdrop.system-alarm-motion .alarm-bell,.alarm-backdrop.system-alarm-motion .alarm-bell:before,.alarm-backdrop.system-alarm-motion .alarm-bell:after{animation:none!important}}
