@@ -642,3 +642,9 @@ html[data-density] .month .independent-month-week > .span-event.multi-day .event
 .alarm-preview-controls>div{display:flex;gap:5px}
 #alarm-volume{width:min(130px,45%);padding:0;accent-color:var(--accent);cursor:pointer}
 .event-calendar-first{padding-bottom:0}
+
+/* v1.4.8: five-week rolling viewport, four preceding weeks remain scrollable. */
+html[data-density] .month.rolling-month .month-week {
+ flex:0 0 auto; min-height:max(calc(var(--month-week-min)*var(--month-zoom,1)),calc(var(--rolling-week-height,100px)*var(--month-zoom,1)));
+}
+.rolling-month .date-number{white-space:nowrap}

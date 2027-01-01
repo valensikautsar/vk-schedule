@@ -2,7 +2,7 @@ export const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 export const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 export const COLORS=['#dc2626','#ea580c','#2563eb','#64748b','#9333ea','#0891b2','#65a30d'];
 export const GROUPS=['Rapat','Kampus','Kuliah','Bimbingan','Seminar - Ujian','Lain','Personal'];
-export const PALETTES=[['Prestige Blue','#24549c','#163969'],['Royal Blue','#1746c7','#14274e'],['Obsidian Indigo','#4338ca','#1e1b4b'],['Crimson Red','#c62828','#551e28'],['Burnt Orange','#d45508','#632c16'],['Emerald Green','#087f5b','#123b32'],['Aurum Gold','#eab308','#4a3c11'],['Royal Purple','#7e22ce','#392052'],['Atlas Teal','#007c83','#143b40'],['Midnight Black','#171717','#161616'],['Graphite Gray','#52525b','#29292e'],['Burgundy','#881337','#421426'],['Fuchsia Noir','#be185d','#591e3e'],['Alabaster White','#334155','#faf9f6']];
+export const PALETTES=[['Prestige Blue','#24549c','#163969'],['Royal Blue','#1746c7','#14274e'],['Obsidian Indigo','#4338ca','#1e1b4b'],['Crimson Red','#c62828','#551e28'],['Burnt Orange','#d45508','#632c16'],['Emerald Green','#087f5b','#123b32'],['Aurum Gold','#eab308','#4a3c11'],['Royal Purple','#7e22ce','#392052'],['Atlas Teal','#007c83','#143b40'],['Midnight Black','#111b2b','#101012'],['Graphite Gray','#52525b','#29292e'],['Burgundy','#881337','#421426'],['Fuchsia Noir','#be185d','#591e3e'],['Alabaster White','#334155','#faf9f6']];
 export const uid=()=>crypto.randomUUID();
 export const dateFrom=s=>new Date(s+'T12:00:00Z');
 export const iso=d=>d.toISOString().slice(0,10);
